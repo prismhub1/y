@@ -1,0 +1,777 @@
+-- Retro Hub - Mobile Version (Full + 0 MS)
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local client = Players.LocalPlayer
+
+local function getBall()
+    local field = Workspace:FindFirstChild("FootballField")
+    return field and field:FindFirstChild("SoccerBall")
+end
+
+-- ============================================
+-- SYSTEMS
+-- ============================================
+local Sneaky = { Enabled = false, Conn = nil, Radius = 7, HeadTPCloseDist = 7 }
+
+Sneaky.Start = function(self)
+    if self.Conn then return end
+    self.Conn = RunService.Heartbeat:Connect(function()
+        if not self.Enabled then return end
+        local ball = getBall()
+        local char = client.Character
+        if not ball or not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local lowerTorso = char:FindFirstChild("LowerTorso")
+        local head = char:FindFirstChild("Head")
+        if not root or not lowerTorso or not head then return end
+
+        local ballPos = ball.Position
+        local dist = (ballPos - root.Position).Magnitude
+        if dist > self.Radius or dist < 0.8 then return end
+
+        if ballPos.Y < lowerTorso.Position.Y + 3.5 then
+            local targetPos = lowerTorso.Position + lowerTorso.CFrame.LookVector * 3.2
+            local currentVel = ball.AssemblyLinearVelocity
+            local direction = (targetPos - ballPos).Unit
+            local pull = direction * 72 * (1 - dist / self.Radius) * 0.85
+            ball.AssemblyLinearVelocity = currentVel * 0.88 + pull * 13.5
+
+            if root.AssemblyLinearVelocity.Magnitude > 4 then
+                ball.AssemblyLinearVelocity += root.AssemblyLinearVelocity * 0.38
+            end
+            if dist < 6 then
+                ball.CFrame = CFrame.new(ballPos:Lerp(targetPos, 0.26))
+            end
+        else
+            local isClose = dist < self.HeadTPCloseDist
+            if isClose then
+                local headTarget = head.Position + Vector3.new(0, 2.1, 0)
+                ball.CFrame = CFrame.new(headTarget)
+                ball.AssemblyLinearVelocity = Vector3.new(ball.AssemblyLinearVelocity.X * 0.7, 27, ball.AssemblyLinearVelocity.Z * 0.7)
+            else
+                local targetPos = head.Position + Vector3.new(0, 2.0, 0)
+                local direction = (targetPos - ballPos).Unit
+                local pull = direction * 45 * (1 - dist / self.Radius) * 1.1
+                ball.AssemblyLinearVelocity = ball.AssemblyLinearVelocity * 0.82 + pull * 16
+            end
+        end
+    end)
+end
+
+Sneaky.Stop = function(self)
+    if self.Conn then self.Conn:Disconnect() self.Conn = nil end
+end
+
+local AutoHeader = { Enabled = false, Conn = nil, Radius = 10, Strength = 82 }
+
+AutoHeader.Start = function(self)
+    if self.Conn then return end
+    self.Conn = RunService.Heartbeat:Connect(function()
+        if not self.Enabled then return end
+        local ball = getBall()
+        local char = client.Character
+        if not ball or not char then return end
+
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local lowerTorso = char:FindFirstChild("LowerTorso")
+        if not root or not lowerTorso then return end
+
+        local ballPos = ball.Position
+        local dist = (ballPos - root.Position).Magnitude
+        if dist > self.Radius or dist < 0.8 then return end
+
+        local lookVec = root.CFrame.LookVector
+
+        if ballPos.Y < lowerTorso.Position.Y + 3.5 then
+            local targetPos = lowerTorso.Position + lookVec * 3.2
+            local currentVel = ball.AssemblyLinearVelocity
+            local direction = (targetPos - ballPos).Unit
+            local pull = direction * 72 * (1 - dist / self.Radius) * 0.85
+            ball.AssemblyLinearVelocity = currentVel * 0.88 + pull * 13.5
+
+            if root.AssemblyLinearVelocity.Magnitude > 4 then
+                ball.AssemblyLinearVelocity += root.AssemblyLinearVelocity * 0.38
+            end
+            if dist < 6 then
+                ball.CFrame = CFrame.new(ballPos:Lerp(targetPos, 0.28))
+            end
+        else
+            local headerTarget = lowerTorso.Position + Vector3.new(0, 4.45, 0) + lookVec * 3.2
+            local isClose = dist < 6.8
+
+            if isClose then
+                ball.CFrame = CFrame.new(ballPos:Lerp(headerTarget, 0.62))
+                ball.AssemblyLinearVelocity = Vector3.new(lookVec.X * 14, 18.5, lookVec.Z * 14) + 
+                                             Vector3.new((math.random()-0.5)*5, 0, (math.random()-0.5)*5)
+            else
+                local direction = (headerTarget - ballPos).Unit
+                local pull = direction * self.Strength * (1 - dist / self.Radius) * 1.28
+                ball.AssemblyLinearVelocity = ball.AssemblyLinearVelocity * 0.68 + pull * 26
+            end
+        end
+    end)
+end
+
+AutoHeader.Stop = function(self)
+    if self.Conn then self.Conn:Disconnect() self.Conn = nil end
+end
+
+local GKSneaky = {
+    Enabled = false, Conn = nil, Radius = 9.5, Power = 22, Height = 62,
+    ControlHeight = 1.8, FaceEnabled = true, FaceSmoothness = 0.25
+}
+
+GKSneaky.Start = function(self)
+    if self.Conn then return end
+    self.Conn = RunService.Heartbeat:Connect(function()
+        if not self.Enabled then return end
+        local ball = getBall()
+        local char = client.Character
+        if not ball or not char then return end
+
+        local head = char:FindFirstChild("Head")
+        local torso = char:FindFirstChild("LowerTorso")
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not head or not torso or not root then return end
+
+        if (ball.Position - torso.Position).Magnitude > self.Radius then return end
+
+        if self.FaceEnabled then
+            local direction = (ball.Position - root.Position) * Vector3.new(1, 0, 1)
+            if direction.Magnitude > 0 then
+                direction = direction.Unit
+                local currentLook = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+                local newLook = currentLook:Lerp(direction, self.FaceSmoothness)
+                root.CFrame = CFrame.lookAt(root.Position, root.Position + newLook)
+            end
+        end
+
+        local controlPoint = head.Position + Vector3.new(0, self.ControlHeight, 0)
+        local lookVector = root.CFrame.LookVector
+        local velocity = Vector3.new(0, self.Height, 0) - lookVector * self.Power
+        ball.CFrame = CFrame.new(ball.Position:Lerp(controlPoint, 0.82))
+        ball.AssemblyLinearVelocity = velocity
+    end)
+end
+
+GKSneaky.Stop = function(self)
+    if self.Conn then self.Conn:Disconnect() self.Conn = nil end
+    local ball = getBall()
+    if ball then ball.AssemblyLinearVelocity = Vector3.new(0, 25, 0) end
+end
+
+local Reach = { Enabled = false, Value = 11, Conn = nil }
+local Poker = { Enabled = false, Conn = nil }
+
+local Teleport = { Action = function()
+    local ball = getBall()
+    local char = client.Character
+    if ball and char then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then
+            ball.CFrame = CFrame.new(root.Position + root.CFrame.LookVector * 3.5)
+            ball.AssemblyLinearVelocity = Vector3.zero
+        end
+    end
+end }
+
+local function StartPoker()
+    if Poker.Conn then return end
+    Poker.Conn = RunService.Heartbeat:Connect(function()
+        if not Poker.Enabled then return end
+        local ball = getBall()
+        local char = client.Character
+        if not ball or not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChild("Humanoid")
+        if not root or not hum then return end
+        local dist = (root.Position - ball.Position).Magnitude
+        if dist < 28 then
+            hum:MoveTo(ball.Position)
+            if dist < 13 then hum.Jump = true end
+            Reach.Value = 15
+        else
+            if Reach.Value > 11 then Reach.Value = 11 end
+        end
+    end)
+end
+
+local function StopPoker()
+    if Poker.Conn then Poker.Conn:Disconnect() Poker.Conn = nil end
+    if Reach.Value > 11 then Reach.Value = 11 end
+end
+
+-- ============================================
+-- FAKE 0 MS
+-- ============================================
+local FakePing = { Enabled = false, Conn = nil }
+
+FakePing.Start = function(self)
+    if self.Conn then return end
+    self.Conn = RunService.RenderStepped:Connect(function()
+        if not self.Enabled then return end
+        for _, gui in ipairs(client.PlayerGui:GetDescendants()) do
+            if gui:IsA("TextLabel") and (gui.Text:find("%d+ms") or gui.Text:find("ms")) then
+                gui.Text = "0ms"
+                gui.TextColor3 = Color3.fromRGB(0, 255, 80)
+                gui.Font = Enum.Font.GothamBold
+            end
+        end
+    end)
+end
+
+FakePing.Stop = function(self)
+    if self.Conn then self.Conn:Disconnect() self.Conn = nil end
+end
+
+-- ============================================
+-- VISUALS - SHOES & SHIRT SYSTEMS
+-- ============================================
+local ShoeColor = Color3.fromRGB(255, 0, 0)
+local RainbowBoots = false
+local RainbowConn = nil
+local ShoeKeybind = Enum.KeyCode.B
+local ShirtNameText = ""
+local ShirtNumberText = ""
+
+local function getShoeParts(char)
+    local parts = {}
+    if not char then return parts end
+    for _, part in pairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            local name = part.Name:lower()
+            local pos = part.Position.Y
+            local size = part.Size
+            if (name:find("shoe") or name:find("boot") or name:find("foot") or 
+               (size.Y < 1.4 and size.X < 2 and char:FindFirstChild("HumanoidRootPart") and pos < char.HumanoidRootPart.Position.Y - 1.5)) then
+                table.insert(parts, part)
+            end
+        end
+    end
+    return parts
+end
+
+local function updateShoeColor(color, isRainbow)
+    local char = client.Character
+    if not char then return end
+    local parts = getShoeParts(char)
+    for _, part in ipairs(parts) do
+        part.Color = color
+        part.Material = isRainbow and Enum.Material.Neon or Enum.Material.Plastic
+    end
+end
+
+local function startRainbow()
+    if RainbowConn then return end
+    local hue = 0
+    RainbowConn = RunService.Heartbeat:Connect(function(dt)
+        hue = (hue + dt * 0.5) % 1
+        local color = Color3.fromHSV(hue, 1, 1)
+        updateShoeColor(color, true)
+    end)
+end
+
+local function stopRainbow()
+    if RainbowConn then RainbowConn:Disconnect() RainbowConn = nil end
+    updateShoeColor(ShoeColor, false)
+end
+
+client.CharacterAdded:Connect(function(newChar)
+    task.wait(1.5)
+    if RainbowBoots then
+        startRainbow()
+    else
+        updateShoeColor(ShoeColor, false)
+    end
+end)
+
+local function applyShirtName(name)
+    local char = client.Character
+    if not char then return end
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("TextLabel") or v:IsA("TextBox") then
+            if v.Name:lower():find("name") or v.Name:lower():find("shirt") or v.Name:lower():find("jersey") then
+                if not (tonumber(v.Text) and tonumber(v.Text) == tonumber(v.Text)) then
+                    v.Text = name
+                end
+            end
+        elseif (v:IsA("StringValue") or v:IsA("IntValue")) and v.Name:lower():find("name") then
+            v.Value = name
+        end
+    end
+end
+
+local function applyShirtNumber(num)
+    local char = client.Character
+    if not char then return end
+    for _, v in ipairs(char:GetDescendants()) do
+        if v:IsA("TextLabel") or v:IsA("TextBox") then
+            if tonumber(v.Text) or v.Name:lower():find("num") or v.Name:lower():find("number") then
+                v.Text = tostring(num)
+            end
+        elseif (v:IsA("StringValue") or v:IsA("IntValue")) and v.Name:lower():find("num") then
+            v.Value = tostring(num)
+        end
+    end
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == ShoeKeybind then
+        updateShoeColor(ShoeColor, RainbowBoots)
+    end
+end)
+
+-- ============================================
+-- EXTERNAL TELEPORT BALL BUTTON (IMAGE STYLE)
+-- ============================================
+local ExternalTPButton = nil
+local ExternalTPScreenGui = nil
+
+local function createExternalTPButton()
+    if ExternalTPScreenGui then return end
+
+    ExternalTPScreenGui = Instance.new("ScreenGui")
+    ExternalTPScreenGui.Name = "RetroHub_TPButton"
+    ExternalTPScreenGui.ResetOnSpawn = false
+    ExternalTPScreenGui.Parent = client:WaitForChild("PlayerGui")
+
+    local btnFrame = Instance.new("Frame")
+    btnFrame.Name = "TPFrame"
+    btnFrame.Size = UDim2.new(0, 200, 0, 60)
+    btnFrame.Position = UDim2.new(0.5, -100, 0.7, 0)
+    btnFrame.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    btnFrame.BorderSizePixel = 0
+    btnFrame.Parent = ExternalTPScreenGui
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 10)
+    corner.Parent = btnFrame
+
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(30, 30, 30)
+    stroke.Thickness = 2.5
+    stroke.Parent = btnFrame
+
+    local btnText = Instance.new("TextLabel")
+    btnText.Size = UDim2.new(1, 0, 1, 0)
+    btnText.BackgroundTransparency = 1
+    btnText.Text = "Bring Ball"
+    btnText.TextColor3 = Color3.new(1, 1, 1)
+    btnText.TextSize = 18
+    btnText.Font = Enum.Font.GothamBold
+    btnText.Parent = btnFrame
+
+    btnFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(btnFrame, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(160, 40, 40)}):Play()
+            TweenService:Create(btnFrame, TweenInfo.new(0.1), {Size = UDim2.new(0, 195, 0, 57)}):Play()
+        end
+    end)
+
+    btnFrame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            TweenService:Create(btnFrame, TweenInfo.new(0.15, Enum.EasingStyle.Back), {BackgroundColor3 = Color3.fromRGB(200, 50, 50)}):Play()
+            TweenService:Create(btnFrame, TweenInfo.new(0.15, Enum.EasingStyle.Back), {Size = UDim2.new(0, 200, 0, 60)}):Play()
+            Teleport.Action()
+        end
+    end)
+
+    local dragging = false
+    local dragStart, startPos
+
+    btnFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = btnFrame.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            btnFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    ExternalTPButton = btnFrame
+end
+
+local function destroyExternalTPButton()
+    if ExternalTPScreenGui then
+        ExternalTPScreenGui:Destroy()
+        ExternalTPScreenGui = nil
+        ExternalTPButton = nil
+    end
+end
+
+-- ============================================
+-- FUN TAB SYSTEMS - DELETE BALL & FREEZE BALL
+-- ============================================
+local DeleteBallActive = false
+local DeleteBallConn = nil
+
+local function startDeleteBall()
+    if DeleteBallConn then return end
+    DeleteBallActive = true
+    DeleteBallConn = task.spawn(function()
+        while DeleteBallActive do
+            local Field = workspace:FindFirstChild("FootballField")
+            if Field then
+                local Ball = Field:FindFirstChild("SoccerBall")
+                if Ball then
+                    Ball:Destroy()
+                end
+            end
+
+            local KickBall = game:GetService("ReplicatedStorage"):FindFirstChild("KickBall")
+            if KickBall then
+                KickBall:FireServer(
+                    Vector3.new(560.5654296875, 600.84350585938, 1582.9370117188),
+                    Vector3.new(560.5654296875, 600.84350585938, 1582.9370117188),
+                    Vector3.new(560.5654296875, 600.84350585938, 1582.9370117188),
+                    0,
+                    "djhtelkds"
+                )
+            end
+            task.wait()
+        end
+    end)
+end
+
+local function stopDeleteBall()
+    DeleteBallActive = false
+    DeleteBallConn = nil
+end
+
+local FreezeBallActive = false
+local FreezeBallLoop = nil
+
+local function startFreezeBall()
+    if FreezeBallLoop then return end
+    FreezeBallActive = true
+    FreezeBallLoop = task.spawn(function()
+        while FreezeBallActive do
+            local ball = workspace:FindFirstChild("FootballField", true):FindFirstChild("SoccerBall")
+            if ball then
+                ball.Anchored = true
+                pcall(function()
+                    game.ReplicatedStorage.KickBall:FireServer(
+                        Vector3.new(0,0,0),
+                        Vector3.new(0,0,0),
+                        Vector3.new(0,0,0),
+                        0,
+                        "djhtelkds"
+                    )
+                end)
+            end
+            task.wait()
+        end
+    end)
+end
+
+local function stopFreezeBall()
+    FreezeBallActive = false
+    if FreezeBallLoop then
+        task.cancel(FreezeBallLoop)
+        FreezeBallLoop = nil
+    end
+    local ball = workspace:FindFirstChild("FootballField", true):FindFirstChild("SoccerBall")
+    if ball then
+        ball.Anchored = false
+    end
+end
+
+-- ============================================
+-- COLOR SWATCH OVERLAY (POSITIONED WITH WINDUI)
+-- ============================================
+local ColorSwatchGui = nil
+
+local function createColorSwatchOverlay()
+    if ColorSwatchGui then return end
+
+    ColorSwatchGui = Instance.new("ScreenGui")
+    ColorSwatchGui.Name = "RetroHub_ColorSwatches"
+    ColorSwatchGui.ResetOnSpawn = false
+    ColorSwatchGui.Parent = client:WaitForChild("PlayerGui")
+
+    -- Container that will be positioned to align with WindUI window
+    local container = Instance.new("Frame")
+    container.Name = "SwatchContainer"
+    container.Size = UDim2.new(0, 460, 0, 130)
+    container.Position = UDim2.new(0.5, -230, 0.35, 0) -- Default position, will update dynamically
+    container.BackgroundTransparency = 1
+    container.Parent = ColorSwatchGui
+
+    local shoeColors = {
+        {Color3.fromRGB(255, 0, 0), "Red"},
+        {Color3.fromRGB(255, 255, 0), "Yellow"},
+        {Color3.fromRGB(0, 120, 255), "Blue"},
+        {Color3.fromRGB(255, 50, 255), "Pink"},
+        {Color3.fromRGB(0, 255, 100), "Green"},
+        {Color3.fromRGB(180, 0, 255), "Purple"},
+        {Color3.fromRGB(0, 255, 255), "Cyan"},
+        {Color3.fromRGB(255, 140, 0), "Orange"}
+    }
+
+    for i, data in ipairs(shoeColors) do
+        local color = data[1]
+        local name = data[2]
+        local row = math.floor((i - 1) / 4)
+        local col = (i - 1) % 4
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(0, 105, 0, 52)
+        btn.Position = UDim2.new(0, 5 + col * 113, 0, 5 + row * 62)
+        btn.BackgroundColor3 = color
+        btn.Text = name
+        btn.TextColor3 = Color3.new(1, 1, 1)
+        btn.TextSize = 14
+        btn.Font = Enum.Font.GothamBold
+        btn.Parent = container
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 8)
+        corner.Parent = btn
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Color = Color3.fromRGB(40, 40, 40)
+        stroke.Thickness = 2
+        stroke.Parent = btn
+
+        btn.MouseButton1Click:Connect(function()
+            ShoeColor = color
+            if not RainbowBoots then
+                updateShoeColor(color, false)
+            end
+            TweenService:Create(btn, TweenInfo.new(0.1), {Size = UDim2.new(0, 100, 0, 48)}):Play()
+            task.wait(0.1)
+            TweenService:Create(btn, TweenInfo.new(0.15, Enum.EasingStyle.Back), {Size = UDim2.new(0, 105, 0, 52)}):Play()
+        end)
+    end
+
+    -- Position updater to track WindUI window
+    task.spawn(function()
+        while ColorSwatchGui and ColorSwatchGui.Parent do
+            local winduiGui = client.PlayerGui:FindFirstChildOfClass("ScreenGui")
+            if winduiGui then
+                local mainWindow = winduiGui:FindFirstChild("Main", true)
+                if mainWindow then
+                    local absPos = mainWindow.AbsolutePosition
+                    local absSize = mainWindow.AbsoluteSize
+                    container.Position = UDim2.new(0, absPos.X + 30, 0, absPos.Y + 140)
+                    container.Size = UDim2.new(0, absSize.X - 60, 0, 130)
+                end
+            end
+            task.wait(0.1)
+        end
+    end)
+end
+
+local function destroyColorSwatchOverlay()
+    if ColorSwatchGui then
+        ColorSwatchGui:Destroy()
+        ColorSwatchGui = nil
+    end
+end
+
+-- ============================================
+-- WindUI - FULL HUB
+-- ============================================
+local Window = WindUI:CreateWindow({
+    Title = "Retro Hub",
+    Icon = "rbxassetid://4483345998",
+    Theme = "Crimson",
+    Size = UDim2.fromOffset(520, 480)
+})
+
+-- TABS
+local InfoTab = Window:Tab({ Title = "Info", Icon = "info" })
+local MobileTab = Window:Tab({ Title = "Mobile Toggles", Icon = "smartphone" })
+local VisualsTab = Window:Tab({ Title = "Visuals", Icon = "palette" })
+local SkillsTab = Window:Tab({ Title = "Skills", Icon = "zap" })
+local FunTab = Window:Tab({ Title = "Fun", Icon = "smile" })
+local ThemesTab = Window:Tab({ Title = "Themes", Icon = "paintbrush" })
+
+-- ============================================
+-- INFO TAB
+-- ============================================
+InfoTab:Paragraph({
+    Title = "Retro Hub Developer Team",
+    Desc = "Made with hardwork by the Retro Hub Developer Team.",
+    Icon = "heart"
+})
+
+InfoTab:Button({
+    Title = "Copy Discord Server Link",
+    Desc = "https://discord.gg/fjcTyPv3wm",
+    Callback = function()
+        if setclipboard then
+            setclipboard("https://discord.gg/fjcTyPv3wm")
+            WindUI:Notify({
+                Title = "Copied!",
+                Content = "Discord link copied to clipboard!",
+                Duration = 3
+            })
+        else
+            WindUI:Notify({
+                Title = "Error",
+                Content = "Clipboard function not available.",
+                Duration = 3
+            })
+        end
+    end
+})
+
+-- ============================================
+-- MOBILE TOGGLES TAB - ONLY SHOW TP BUTTON
+-- ============================================
+MobileTab:Toggle({
+    Title = "Show Teleport Ball Button",
+    Value = false,
+    Callback = function(state)
+        if state then
+            createExternalTPButton()
+        else
+            destroyExternalTPButton()
+        end
+    end
+})
+
+-- ============================================
+-- VISUALS TAB - COLOR SWATCHES + SHIRT
+-- ============================================
+VisualsTab:Section({ Title = "Shoes" })
+
+-- Create color swatch overlay when Visuals tab is active
+createColorSwatchOverlay()
+
+VisualsTab:Toggle({
+    Title = "Rainbow Boots",
+    Value = false,
+    Callback = function(state)
+        RainbowBoots = state
+        if state then
+            startRainbow()
+        else
+            stopRainbow()
+        end
+    end
+})
+
+VisualsTab:Keybind({
+    Title = "Shoe Keybind",
+    Value = "B",
+    Callback = function(key)
+        ShoeKeybind = key
+    end
+})
+
+VisualsTab:Section({ Title = "Shirt Customization" })
+
+VisualsTab:Input({
+    Title = "Shirt Name",
+    Placeholder = "Enter name (letters only)...",
+    Callback = function(text)
+        local filtered = text:gsub("[^a-zA-Z ]", "")
+        ShirtNameText = filtered
+        applyShirtName(filtered)
+    end
+})
+
+VisualsTab:Input({
+    Title = "Shirt Number",
+    Placeholder = "Enter number...",
+    Callback = function(text)
+        local filtered = text:gsub("[^0-9]", "")
+        ShirtNumberText = filtered
+        if filtered ~= "" then
+            applyShirtNumber(filtered)
+        end
+    end
+})
+
+-- ============================================
+-- SKILLS TAB
+-- ============================================
+SkillsTab:Paragraph({
+    Title = "Skills",
+    Desc = "Skill modifiers and enhancements will be added here."
+})
+
+-- ============================================
+-- FUN TAB
+-- ============================================
+FunTab:Button({
+    Title = "Delete Ball",
+    Desc = "Click to start/stop deleting the ball",
+    Callback = function()
+        if not DeleteBallActive then
+            startDeleteBall()
+            WindUI:Notify({
+                Title = "Delete Ball",
+                Content = "Ball deletion activated!",
+                Duration = 3
+            })
+        else
+            stopDeleteBall()
+            WindUI:Notify({
+                Title = "Delete Ball",
+                Content = "Ball deletion stopped.",
+                Duration = 3
+            })
+        end
+    end
+})
+
+FunTab:Toggle({
+    Title = "Freeze Ball",
+    Value = false,
+    Callback = function(state)
+        if state then
+            startFreezeBall()
+        else
+            stopFreezeBall()
+        end
+    end
+})
+
+-- ============================================
+-- THEMES TAB
+-- ============================================
+local themes = {}
+for name in pairs(WindUI:GetThemes() or {}) do table.insert(themes, name) end
+table.sort(themes)
+
+ThemesTab:Dropdown({
+    Title = "Select Theme",
+    Values = themes,
+    Value = "Crimson",
+    Callback = function(selected)
+        WindUI:SetTheme(selected)
+    end
+})
+
+-- ============================================
+-- NOTIFICATION
+-- ============================================
+task.wait(0.5)
+WindUI:Notify({
+    Title = "Retro Hub",
+    Content = "Loaded Successfully!",
+    Duration = 5
+})
